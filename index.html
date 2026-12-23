@@ -94,7 +94,8 @@ html,body{height:100%;background:#000;color:#EDF2F7;overflow:hidden;
 /* ---- readout strip ---- */
 #strip{display:table;width:100%;border-top:1px solid rgba(120,140,170,0.16)}
 .cell{display:table-cell;vertical-align:top;padding:1.3vh 1.4vh 0 0;white-space:nowrap}
-.cell.g{border-left:1px solid rgba(120,140,170,0.16);padding-left:1.6vh}
+.cell.g,#remote.off + .cell{border-left:1px solid rgba(120,140,170,0.16);padding-left:1.6vh}
+.cell.off{display:none}
 .cl{font-size:1.15vh;letter-spacing:0.22vh;text-transform:uppercase;color:#5E6875;line-height:1.6vh}
 .cl b{color:#7FA6D8;font-weight:500}
 .cv{font-size:1.9vh;font-weight:300;color:#C9D4E0;line-height:2.7vh;max-width:22vh;overflow:hidden;text-overflow:ellipsis}
@@ -126,15 +127,15 @@ html,body{height:100%;background:#000;color:#EDF2F7;overflow:hidden;
     </div>
     <div id="strip">
       <div class="cell"><div class="cl"><b>TV</b> up</div><div class="cv" id="vUp">-</div></div>
-      <div class="cell g"><div class="cl"><b>OLED</b> panel use</div><div class="cv" id="vHours">-</div></div>
-      <div class="cell"><div class="cl">Pixel care</div><div class="cv" id="vComp">-</div><div class="bar"><i id="bComp"></i></div></div>
-      <div class="cell"><div class="cl">Pixel refresher</div><div class="cv" id="vRef">-</div><div class="bar"><i id="bRef"></i></div></div>
-      <div class="cell"><div class="cl">Screen shift</div><div class="cv" id="vShift">-</div></div>
+      <div class="cell g"><div class="cl"><b>CPU</b> load</div><div class="cv" id="vCpu">-</div><div class="bar"><i id="bCpu"></i></div></div>
+      <div class="cell"><div class="cl">Memory</div><div class="cv" id="vMem">-</div><div class="bar"><i id="bMem"></i></div></div>
+      <div class="cell"><div class="cl">Temperature</div><div class="cv" id="vTemp">-</div></div>
+      <div class="cell g off"><div class="cl"><b>OLED</b> panel use</div><div class="cv" id="vHours">-</div></div>
       <div class="cell g"><div class="cl"><b>Picture</b> mode</div><div class="cv" id="vMode">-</div></div>
       <div class="cell"><div class="cl">Range</div><div class="cv" id="vRange">-</div></div>
-      <div class="cell"><div class="cl">Colour</div><div class="cv" id="vColour">-</div></div>
+      <div class="cell off"><div class="cl">Colour</div><div class="cv" id="vColour">-</div></div>
       <div class="cell"><div class="cl">Signal</div><div class="cv" id="vSignal">-</div></div>
-      <div class="cell g"><div class="cl"><b>Remote</b></div><div class="cv" id="vRemote">-</div><div class="bar"><i id="bBatt"></i></div></div>
+      <div class="cell g off" id="remote"><div class="cl"><b>Remote</b></div><div class="cv" id="vRemote">-</div><div class="bar"><i id="bBatt"></i></div></div>
       <div class="cell"><div class="cl">Sound</div><div class="cv" id="vSound">-</div></div>
     </div>
   </div>
@@ -1091,6 +1092,10 @@ html,body{height:100%;background:#000;color:#EDF2F7;overflow:hidden;
     x.open('GET', '/api/stats'); x.send();
   }
   function setBar(id, frac) { $(id).style.width = Math.max(0, Math.min(1, frac)) * 100 + '%'; }
+  function offer(id, has) {    // a readout this TV does not report is left out rather than shown blank
+    var c = $(id).parentNode;
+    c.className = c.className.replace(/ off$/, '') + (has ? '' : ' off');
+  }
   function plain(v) {
     if (v === null || v === undefined || v === '') return null;
     if (typeof v !== 'object') return String(v);
@@ -1099,33 +1104,33 @@ html,body{height:100%;background:#000;color:#EDF2F7;overflow:hidden;
     return out.length ? out.join(' ') : null;
   }
   function showStats(d) {
+    if (d.ok === false) return;      // the TV was too slow to answer: keep the last readings
     if (typeof d.uptime === 'number') {
       var h = Math.floor(d.uptime / 3600), m = Math.floor((d.uptime % 3600) / 60);
       $('vUp').innerHTML = (h ? h + '<small>h</small> ' : '') + m + '<small>m</small>';
     }
-    var o = d.oled;
-    if (o) {
-      if (o.panel_hours) $('vHours').innerHTML = fmt(o.panel_hours) + '<small>h</small>';
-      if (typeof o.hours_until_comp === 'number') {
-        $('vComp').innerHTML = 'in ' + o.hours_until_comp + '<small>h</small>';
-        if (o.comp_interval_hours) setBar('bComp', (o.hours_since_comp || 0) / o.comp_interval_hours);
-      }
-      if (typeof o.hours_until_refresher === 'number') {
-        $('vRef').innerHTML = 'in ' + fmt(o.hours_until_refresher) + '<small>h</small>';
-        if (o.refresher_interval_hours) setBar('bRef', (o.hours_since_refresher || 0) / o.refresher_interval_hours);
-      }
-      $('vShift').textContent = o.screen_shift === 'on' ? 'On' : (o.screen_shift ? String(o.screen_shift) : '-');
-    }
+    var cpu = typeof d.load === 'number', mem = d.mem && d.mem.total ? (d.mem.total - d.mem.avail) / d.mem.total : null;
+    $('vCpu').innerHTML = cpu ? Math.round(d.load) + '<small>%</small>' : '-';
+    setBar('bCpu', cpu ? d.load / 100 : 0);
+    $('vMem').innerHTML = mem !== null ? Math.round(mem * 100) + '<small>%</small>' : '-';
+    setBar('bMem', mem || 0);
+    $('vTemp').innerHTML = typeof d.temp === 'number' ? d.temp + '<small>&deg;C</small>' : '-';   // blank for a minute after a cold start
+    offer('vTemp', !d.capabilities || d.capabilities.thermal !== false);
+    var hours = d.oled && d.oled.panel_hours;
+    if (hours) $('vHours').innerHTML = fmt(hours) + '<small>h</small>';
+    offer('vHours', !!hours);
     if (d.picture) {
       $('vMode').textContent = d.picture.mode || '-';
       $('vRange').textContent = d.picture.dynamicRange || '-';
     }
     $('vColour').textContent = d.colorimetry || '-';
+    offer('vColour', !!d.colorimetry);
     var sig = plain(d.signal_format) || plain(d.signal);
     var hz = plain(d.source_frame_rate);
     $('vSignal').textContent = sig ? sig + (hz ? ' ' + hz : '') : 'No input';
-    var rm = d.remote;
-    if (rm && typeof rm.battery === 'number') {
+    var rm = d.remote, battery = !!rm && typeof rm.battery === 'number';
+    offer('vRemote', battery);
+    if (battery) {
       $('vRemote').innerHTML = rm.battery + '<small>%</small>' + (rm.model ? '<small>' + esc(String(rm.model).replace(/^LGE\s*/, '')) + '</small>' : '');
       setBar('bBatt', rm.battery / 100);
     }

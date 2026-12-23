@@ -32,8 +32,8 @@ This README has two halves:
   position along its orbit and how much of the Moon is lit.
 - **Apps in one bar:** a scrolling row of your apps, in the order you choose. The HDMI
   inputs stay out of sight until you scroll down to them. A strip of readouts runs
-  underneath (time and uptime, OLED panel usage and pixel care, picture mode
-  and signal, remote battery, sound).
+  underneath (uptime, CPU, memory and temperature, picture mode and signal, sound), plus
+  OLED panel hours, colour format and remote battery on TVs that report them.
 - **Easy on an OLED:** true black everywhere. It stops drawing and frees memory as
   soon as an input or app covers it.
 
