@@ -1,8 +1,8 @@
 # Orrery - a live solar system Home screen for rooted LG webOS TVs
 
 Orrery replaces LG's Home screen with a live solar system. The planets sit where
-they really are today, over a sky of about 21,000 real stars, with big cards for your
-HDMI inputs so you can get to what you actually watch in one click.
+they really are today, over a sky of about 21,000 real stars, with your apps in one
+scrolling bar and your HDMI inputs one press of Down below it.
 
 Built for a rooted LG G3 (webOS 10.3.1) running [Glasshouse](https://github.com/rorygallagher2024/glasshouse),
 but it should work on any rooted webOS TV that can host a custom Glasshouse launcher.
@@ -27,8 +27,9 @@ This README has two halves:
 - **Real stars.** About 21,000 of them from the AT-HYG catalogue, with the camera
   facing Orion. They twinkle (artistic licence, real stars don't).
 - **Time-of-day corner glow:** dawn, day, dusk and night colours.
-- **Inputs first:** large cards for the HDMI inputs and the Apple TV, with a strip of
-  readouts underneath (time and uptime, OLED panel usage and pixel care, picture mode
+- **Apps in one bar:** a scrolling row of your apps, in the order you choose. The HDMI
+  inputs stay out of sight until you scroll down to them. A strip of readouts runs
+  underneath (time and uptime, OLED panel usage and pixel care, picture mode
   and signal, remote battery, sound).
 - **Easy on an OLED:** true black everywhere. It stops drawing and frees memory as
   soon as an input or app covers it.
@@ -53,9 +54,15 @@ opens LG's Home.)
 
 ### Using the remote
 
-- **Left / Right** move between the input cards.
-- **OK** opens the highlighted input or app.
-- **Back** returns to Orrery.
+- **Left / Right** scroll through the apps.
+- **Down** brings up the inputs under the apps bar; **Up** or **Back** hides them again.
+- **OK** opens the highlighted app or input.
+- A Magic Remote's **wheel** scrolls too, in the direction set in Glasshouse.
+
+To change the order of the apps, open **Reorder**, the last card in the bar. **OK** picks
+an app up, **Left / Right** move it, and **OK** drops it (**Back** puts it back where it
+was). Choose **Done** or press **Back** when finished. The order is saved in Glasshouse,
+so it matches the one on the dashboard's Home tab.
 
 ### Good to know
 
