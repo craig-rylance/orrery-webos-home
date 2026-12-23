@@ -27,6 +27,9 @@ This README has two halves:
 - **Real stars.** About 21,000 of them from the AT-HYG catalogue, with the camera
   facing Orion. They twinkle (artistic licence, real stars don't).
 - **Time-of-day corner glow:** dawn, day, dusk and night colours.
+- **A quiet instrument frame:** corner brackets and thin scales around the edge of the
+  screen, with real readings: camera bearing and elevation, UTC, Julian date, Earth's
+  position along its orbit and how much of the Moon is lit.
 - **Apps in one bar:** a scrolling row of your apps, in the order you choose. The HDMI
   inputs stay out of sight until you scroll down to them. A strip of readouts runs
   underneath (time and uptime, OLED panel usage and pixel care, picture mode

@@ -25,6 +25,9 @@
     bar that only comes up from under it on Down; readouts in one strip along the
     bottom (from Glasshouse's /api/stats, read on the TV itself).
 
+  - A dim instrument frame round the edge of the screen. Every reading on it is
+    real: camera bearing and elevation, UTC, Julian date, Earth and Moon.
+
   Sharpness: LG draws every app and menu on a 1920x1080 layer and stretches it
   to the 4K panel (only video is true 4K). So the sky is drawn with exactly one
   canvas pixel per pixel of that layer, anti-aliased in linear light, and no
@@ -50,6 +53,16 @@ html,body{height:100%;background:#000;color:#EDF2F7;overflow:hidden;
   white-space:nowrap;will-change:transform;opacity:0}
 .pname span{display:block;position:relative;left:-50%}
 .pname.earth{color:#8EB8F0}
+
+/* ---- frame ---- */
+#hud,#hud svg{position:absolute;left:0;top:0;width:100%;height:100%;display:block}
+#hud path{fill:none;stroke:#7FA6D8}
+#hud .corner{stroke-width:2;stroke-opacity:0.55}
+#hud .edge{stroke-width:1;stroke-opacity:0.16}
+#hud .tick{stroke-width:1;stroke-opacity:0.34}
+#hud .mark{fill:#9CC7FF;stroke:none;fill-opacity:0.75}
+#hud text{font-size:12px;letter-spacing:2.4px;fill:#5E6875}
+#hud .deg{font-size:11px;letter-spacing:1.5px}
 
 /* ---- clock ---- */
 #time{position:absolute;top:6vh;left:5.5vw}
@@ -89,13 +102,15 @@ html,body{height:100%;background:#000;color:#EDF2F7;overflow:hidden;
 .bar{height:0.35vh;background:rgba(120,140,170,0.18);border-radius:0.2vh;margin-top:0.25vh;overflow:hidden;width:9vh}
 .bar i{display:block;height:100%;background:#6FA3E8;border-radius:0.2vh;width:0}
 
-#msg{position:absolute;right:5.5vw;bottom:1.2vh;font-size:1.5vh;color:#9CC7FF}
+#msg{position:absolute;right:5.5vw;bottom:1.2vh;font-size:1.5vh;color:#9CC7FF;background:#000;padding:0 1vh}
+#msg:empty{display:none}
 </style>
 </head>
 <body>
 <canvas id="sky"></canvas>
 <div id="names"></div>
 <div id="scene">
+  <div id="hud" aria-hidden="true"></div>
   <div id="time"><div id="clock"></div><div id="date"></div></div>
 
   <div id="bottom">
@@ -718,7 +733,7 @@ html,body{height:100%;background:#000;color:#EDF2F7;overflow:hidden;
   }
 
   // ---- camera: world x,y in the ecliptic (0 deg right, counter-clockwise from the north), z north
-  var cam = { ca: 1, sa: 0, ct: 0.42, st: 0.9, cx: 0, cy: 0, D: 1 };
+  var cam = { az: 0, tilt: 65.5 * RAD, ca: 1, sa: 0, ct: 0.42, st: 0.9, cx: 0, cy: 0, D: 1 };
   function toView(w, o) {   // rotate a world vector into view space (x right, y up, z to the viewer)
     var x1 = w[0] * cam.ca - w[1] * cam.sa, y1 = w[0] * cam.sa + w[1] * cam.ca;
     o[0] = x1; o[1] = y1 * cam.ct + w[2] * cam.st; o[2] = -y1 * cam.st + w[2] * cam.ct;
@@ -753,6 +768,7 @@ html,body{height:100%;background:#000;color:#EDF2F7;overflow:hidden;
   function layout() {
     var H = CH, R = ORBIT_R * H, i, b, wx, wy, x1, y1, s, p, l, e = null;
     var tilt = (65.5 + 2.5 * Math.sin(tAnim / 47)) * RAD, az = 5 * RAD * Math.sin(tAnim / 71);
+    cam.az = az; cam.tilt = tilt;
     cam.ca = Math.cos(az); cam.sa = Math.sin(az); cam.ct = Math.cos(tilt); cam.st = Math.sin(tilt);
     // the minute-by-minute burn-in shift (see clock()) glides in here, so the sky moves with the rest of the page
     shiftCX += (shiftX - shiftCX) * (frozen ? 1 : 0.05); shiftCY += (shiftY - shiftCY) * (frozen ? 1 : 0.05);
@@ -844,6 +860,7 @@ html,body{height:100%;background:#000;color:#EDF2F7;overflow:hidden;
   function draw() {
     var u, i, b, k, el, ly, hw, hh, free0, free1, H = CH, R = ORBIT_R * H, css = window.innerHeight / H, t0 = Date.now();
     layout();
+    if (Math.abs(tAnim - hudT) >= 1) { hudT = tAnim; hudCamera(); }
     gl.clear(gl.COLOR_BUFFER_BIT);
     gl.enableVertexAttribArray(0);
 
@@ -1008,6 +1025,59 @@ html,body{height:100%;background:#000;color:#EDF2F7;overflow:hidden;
     a = SKY[i]; b = SKY[i + 1]; t = (h - a[0]) / (b[0] - a[0]);
     for (k = 1; k < 4; k++) sky[k - 1] = (a[k] + (b[k] - a[k]) * t) / 255;
     sky[3] = a[4] + (b[4] - a[4]) * t;
+  }
+
+  // ================================================================ frame
+  // Drawn 1080 units high, so one unit is one pixel of the TV's layer. The side scales end
+  // above the point the apps bar rises to, and the cards pass over the rest.
+  var HUD_IN = 24, HUD_Y = 400, HUD_DEG = 8, HUD_EL = 16, HUD_HOUR = 13, HUD_TAPE = 240, hudT = -9, hudEl = null;
+  function buildHud() {
+    var W = Math.round(1080 * window.innerWidth / window.innerHeight), m = HUD_IN, r = W - m, b = 1080 - m, c = W / 2, x = W * 0.055;
+    var arm = 60, tape = HUD_TAPE, top = HUD_Y - 160, end = HUD_Y + 160, d = '', deg = '', i, k;
+    function path(cls, p) { return '<path class="' + cls + '" d="' + p + '"/>'; }
+    function text(id, px, py, anchor, cls) { return '<text id="' + id + '" x="' + px + '" y="' + py + '" text-anchor="' + anchor + '"' + (cls ? ' class="' + cls + '"' : '') + '></text>'; }
+    for (i = 50; i <= 130; i += 2) {            // bearing: ecliptic longitude, which runs leftwards in the sky
+      k = c - (i - 90) * HUD_DEG;
+      d += 'M' + k + ' ' + m + 'v' + (i % 10 ? 5 : 10);
+      if (i % 10 === 0) deg += '<text class="deg" x="' + k + '" y="' + (m + 24) + '" text-anchor="middle">' + ('00' + i).slice(-3) + '</text>';
+    }
+    var sides = '';
+    for (i = -10; i <= 10; i++) sides += 'M' + m + ' ' + (HUD_Y + i * HUD_EL) + 'h' + (i % 5 ? 6 : 12);
+    for (i = 0; i <= 24; i++) sides += 'M' + r + ' ' + (HUD_Y + (i - 12) * HUD_HOUR) + 'h' + (i % 6 ? -6 : -12);
+    $('hud').innerHTML = '<svg viewBox="0 0 ' + W + ' 1080"><defs><clipPath id="hudClip"><rect x="' + (c - tape) + '" y="0" width="' + tape * 2 + '" height="80"/></clipPath></defs>' +
+      path('corner', 'M' + m + ' ' + (m + arm) + 'V' + m + 'h' + arm + 'M' + (r - arm) + ' ' + m + 'H' + r + 'v' + arm +
+        'M' + r + ' ' + (b - arm) + 'V' + b + 'h' + -arm + 'M' + (m + arm) + ' ' + b + 'H' + m + 'v' + -arm) +
+      path('edge', 'M' + (m + arm + 12) + ' ' + m + 'H' + (c - tape - 12) + 'M' + (c + tape + 12) + ' ' + m + 'H' + (r - arm - 12) +
+        'M' + (m + arm + 12) + ' ' + b + 'H' + (c - tape - 12) + 'M' + (c + tape + 12) + ' ' + b + 'H' + (r - arm - 12) +
+        'M' + m + ' ' + (m + arm + 12) + 'V' + (top - 12) + 'M' + m + ' ' + (end + 12) + 'V' + (b - arm - 12) +
+        'M' + r + ' ' + (m + arm + 12) + 'V' + (top - 12) + 'M' + r + ' ' + (end + 12) + 'V' + (b - arm - 12)) +
+      '<g clip-path="url(#hudClip)"><g id="hudTape">' + path('tick', d) + deg + '</g></g>' + path('tick', sides) +
+      path('mark', 'M' + (c - 5) + ' ' + (m - 9) + 'h10l-5 7z') +
+      '<g id="hudEl">' + path('mark', 'M' + (m + 23) + ' -5v10l-7 -5z') + '</g><g id="hudUtc">' + path('mark', 'M' + (r - 23) + ' -5v10l7 -5z') + '</g>' +
+      text('hudTL', x, m + 24, 'start') + text('hudTR', W - x, m + 24, 'end') + text('hudB', c, b + 4, 'middle') +
+      text('hudElText', m, top - 20, 'start', 'deg') + text('hudUtcText', r, top - 20, 'end', 'deg') + '</svg>';
+    $('hudTL').textContent = 'SOL / HELIOCENTRIC';
+    hudEl = null; hudCamera();
+  }
+  function hudCamera() {       // about once a second, and only a whole pixel at a time, so the TV repaints it rarely
+    var x = -Math.round(cam.az / RAD * HUD_DEG), el = 90 - cam.tilt / RAD, y = Math.round(HUD_Y - (el - 25) * HUD_EL), key = x + ' ' + y;
+    if (key === hudEl) return;
+    hudEl = key;
+    $('hudTape').setAttribute('transform', 'translate(' + x + ',0)');
+    var nums = $('hudTape').getElementsByTagName('text'), i;
+    for (i = 0; i < nums.length; i++) {        // a number shows only while all of it is on the scale
+      nums[i].style.opacity = Math.abs((90 - Number(nums[i].textContent)) * HUD_DEG + x) > HUD_TAPE - 16 ? 0 : 1;
+    }
+    $('hudEl').setAttribute('transform', 'translate(0,' + y + ')');
+    $('hudElText').textContent = 'EL ' + el.toFixed(1) + '\u00b0';
+  }
+  function hudData() {         // once a minute, with the clock
+    var n = new Date(), h = n.getUTCHours() + n.getUTCMinutes() / 60;
+    var lit = (1 + Math.cos(moonAngle - lon.Earth)) / 2;     // the Sun is seen opposite Earth's own longitude
+    $('hudTR').textContent = 'JD ' + (n.getTime() / 86400000 + 2440587.5).toFixed(2);
+    $('hudUtcText').textContent = 'UTC ' + pad(n.getUTCHours()) + ':' + pad(n.getUTCMinutes());
+    $('hudUtc').setAttribute('transform', 'translate(0,' + Math.round(HUD_Y + (h - 12) * HUD_HOUR) + ')');
+    $('hudB').textContent = 'EARTH ' + ('00' + (lon.Earth / RAD).toFixed(1)).slice(-5) + '\u00b0  /  MOON ' + Math.round(lit * 100) + '% LIT';
   }
 
   // ================================================================ readouts
@@ -1240,6 +1310,7 @@ reorder: '<path d="M4 8h15M15.5 4.5L19 8l-3.5 3.5M20 16H5M8.5 12.5L5 16l3.5 3.5"
     shiftStep = (shiftStep + 1) % 4; // burn-in care: move everything a few pixels each minute
     shiftX = (shiftStep === 1 || shiftStep === 2) ? 6 : 0; shiftY = shiftStep >= 2 ? 6 : 0;
     $('scene').style.transform = 'translate(' + shiftX + 'px,' + shiftY + 'px)';
+    hudData();
   }
   function clearTimers() {
     clearInterval(clockTimer); clearInterval(statsTimer); clearInterval(skyTimer);
@@ -1278,8 +1349,9 @@ reorder: '<path d="M4 8h15M15.5 4.5L19 8l-3.5 3.5M20 16H5M8.5 12.5L5 16l3.5 3.5"
 
   placePlanets();
   setupBodies();
+  buildHud();
   var resizeTimer = null;
-  window.addEventListener('resize', function () { clearTimeout(resizeTimer); resizeTimer = setTimeout(function () { if (running) sizeCanvas(); show(); }, 300); });
+  window.addEventListener('resize', function () { clearTimeout(resizeTimer); resizeTimer = setTimeout(function () { if (running) sizeCanvas(); buildHud(); hudData(); show(); }, 300); });
 
   // For checking the page on a computer: add ?dbg to the address.
   if (/[?&]dbg/.test(window.location.search)) {
